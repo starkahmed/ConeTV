@@ -1129,10 +1129,15 @@ kbd.key-soft-blue {
     justify-content: space-between;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 260ms var(--ease-smooth);
+    visibility: hidden;
+    transition: opacity 260ms var(--ease-smooth), visibility 0s linear 260ms;
 }
 
-.player-osd.visible { opacity: 1; }
+.player-osd.visible {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 260ms var(--ease-smooth), visibility 0s linear 0s;
+}
 .player-osd.visible .osd-top,
 .player-osd.visible .osd-dock-wrap { pointer-events: auto; }
 
@@ -1589,3 +1594,180 @@ kbd.key-soft-blue {
     .transport-row { grid-template-columns: 1fr; justify-items: center; }
     .transport-left, .transport-right { justify-content: center; }
 }
+
+/* ============================================================
+   Local File Access Permission UI & Saved Folders
+   ============================================================ */
+.permission-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 18px;
+    padding: 18px 24px;
+    margin-bottom: 24px;
+    border-radius: var(--radius-lg);
+    background: rgba(90, 169, 255, 0.1);
+    border: 1px solid rgba(90, 169, 255, 0.32);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+.permission-banner.denied {
+    background: rgba(255, 168, 84, 0.1);
+    border-color: rgba(255, 168, 84, 0.34);
+}
+
+.permission-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 680px;
+}
+
+.permission-banner-text strong {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.permission-banner-text span {
+    font-size: 13.5px;
+    color: var(--text-secondary);
+}
+
+.permission-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.saved-folders-shelf {
+    margin-bottom: 28px;
+}
+
+.saved-folders-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.folder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 14px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(20px);
+}
+
+.folder-chip-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 6px 10px 6px 2px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+}
+
+.folder-chip-remove {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.folder-chip-remove:hover,
+.folder-chip-remove.tv-focused {
+    background: rgba(255, 255, 255, 0.2);
+    color: var(--text-primary);
+}
+
+.permission-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 220;
+    background: rgba(0, 0, 0, 0.78);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.permission-modal-card {
+    width: 100%;
+    max-width: 520px;
+    padding: 32px;
+    border-radius: var(--radius-xl);
+    background: var(--bg-glass-strong);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.75);
+}
+
+.permission-modal-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(90, 169, 255, 0.36);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 18px;
+}
+
+.permission-modal-card h2 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+}
+
+.permission-modal-card p {
+    font-size: 15px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 14px;
+}
+
+.permission-modal-note {
+    font-size: 13px;
+    color: var(--text-muted);
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-hairline);
+    margin-bottom: 22px;
+}
+
+.permission-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.card-thumb img.thumb-placeholder {
+    object-fit: cover;
+    opacity: 0.92;
+}
+

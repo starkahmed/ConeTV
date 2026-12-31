@@ -54,7 +54,7 @@
                     title: meta.title,
                     category: meta.group,
                     url: line,
-                    poster: meta.logo || 'assets/poster_space.jpg',
+                    poster: meta.logo || '',
                     format: ext,
                     isLive: meta.isLive || ext === 'HLS',
                     duration: meta.isLive ? 0 : 0,

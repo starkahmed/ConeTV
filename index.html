@@ -131,6 +131,25 @@
                     <span id="fs-status" class="status-note">Ready</span>
                 </div>
 
+                <div id="fs-permission-banner" class="permission-banner hidden" role="status" aria-live="polite">
+                    <div class="permission-banner-text">
+                        <strong id="fs-permission-title">Storage access needed</strong>
+                        <span id="fs-permission-desc">Allow access to browse videos and matching subtitles from internal storage or USB drives.</span>
+                    </div>
+                    <div class="permission-banner-actions">
+                        <button id="btn-retry-permission" class="btn btn-accent focusable" data-zone="main">Grant Access</button>
+                        <button id="btn-open-app-settings" class="btn btn-secondary focusable hidden" data-zone="main">App Settings</button>
+                    </div>
+                </div>
+
+                <div id="saved-folders-section" class="shelf saved-folders-shelf hidden">
+                    <div class="shelf-header">
+                        <h2>Saved Folders</h2>
+                        <span class="status-note">Remembered folder access</span>
+                    </div>
+                    <div id="saved-folders-list" class="saved-folders-list"></div>
+                </div>
+
                 <!-- Hidden File Inputs -->
                 <input id="input-local-files" type="file" multiple accept="video/*,.mkv,.avi,.ts,.m2ts,.mov,.wmv,.flv,.srt,.vtt,.ass" hidden>
                 <input id="input-local-folder" type="file" webkitdirectory multiple hidden>
@@ -145,7 +164,7 @@
                     <div id="files-empty" class="empty-state">
                         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
                         <p>No local videos loaded</p>
-                        <span>Connect a USB drive on Samsung Smart TV and select <strong>Scan TV Storage</strong>, or pick video files directly.</span>
+                        <span>Choose <strong>Select Media Files</strong> or <strong>Open Folder</strong> to pick videos from internal storage or USB drives using Android's system picker, or <strong>Scan TV Storage</strong>.</span>
                     </div>
                 </div>
             </section>
@@ -468,9 +487,9 @@
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
                                 <span id="rew-label">10</span>
                             </button>
-                            <button id="btn-play-pause" class="osd-play-btn focusable" data-zone="player" title="Play / Pause">
-                                <svg id="icon-play" class="icon-lg" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                                <svg id="icon-pause" class="icon-lg hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>
+                            <button id="btn-play-pause" class="osd-play-btn focusable" data-zone="player" data-action="pause" aria-label="Pause" title="Pause">
+                                <svg id="icon-play" class="icon-lg hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                <svg id="icon-pause" class="icon-lg" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>
                             </button>
                             <button id="btn-fwd" class="osd-icon-btn seek-btn focusable" data-zone="player" title="Forward">
                                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
@@ -515,6 +534,23 @@
         </aside>
     </div>
 
+    <div id="permission-modal" class="permission-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="permission-modal-title">
+        <div class="permission-modal-card">
+            <div class="permission-modal-icon">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            </div>
+            <h2 id="permission-modal-title">Allow Local Media Access</h2>
+            <p id="permission-modal-desc">ConeTV needs access to the video files or folders you choose so it can play local videos from internal storage or USB drives, pair matching subtitles, and display video preview thumbnails.</p>
+            <div class="permission-modal-note">
+                Only the files and folders you select (or video-only media access when scanning) are used. ConeTV does not request broad all-files storage access and never uploads your media.
+            </div>
+            <div class="permission-modal-actions">
+                <button id="btn-perm-cancel" class="btn btn-secondary focusable" data-zone="modal">Not Now</button>
+                <button id="btn-perm-continue" class="btn btn-primary focusable" data-zone="modal">Allow &amp; Continue</button>
+            </div>
+        </div>
+    </div>
+
     <div id="app-toast" class="app-toast hidden"></div>
 
     <div id="drop-overlay" class="drop-overlay hidden">
@@ -525,6 +561,7 @@
     </div>
 
     <script src="js/storage.js"></script>
+    <script src="js/thumbnails.js"></script>
     <script src="js/subtitles.js"></script>
     <script src="js/m3u.js"></script>
     <script src="js/tizen-fs.js"></script>

@@ -56,22 +56,27 @@
         if (code === 10009 || code === 27 || code === 4 || key === 'Escape' || key === 'GoBack') return 'BACK';
         if (code === 8 && !isTyping) return 'BACK'; // Backspace in browser
 
-        // D-pad (Samsung TV, Android TV DPAD_CENTER 23, desktop arrows)
-        if (code === 37 || key === 'ArrowLeft') return 'LEFT';
-        if (code === 38 || key === 'ArrowUp') return 'UP';
-        if (code === 39 || key === 'ArrowRight') return 'RIGHT';
-        if (code === 40 || key === 'ArrowDown') return 'DOWN';
-        if (code === 13 || code === 23 || key === 'Enter') return 'ENTER';
+        // D-pad (check e.key before numeric codes because Android DPAD_UP is keyCode 19,
+        // which collides with Samsung Tizen MediaPause keyCode 19)
+        if (key === 'ArrowLeft' || code === 37) return 'LEFT';
+        if (key === 'ArrowUp' || code === 38) return 'UP';
+        if (key === 'ArrowRight' || code === 39) return 'RIGHT';
+        if (key === 'ArrowDown' || code === 40) return 'DOWN';
+        if (key === 'Enter' || code === 13 || code === 23) return 'ENTER';
 
-        // Samsung TV Media Keys
-        if (code === 10252 || key === 'MediaPlayPause') return 'PLAY_PAUSE';
-        if (code === 415 || key === 'MediaPlay') return 'PLAY';
-        if (code === 19 || key === 'MediaPause') return 'PAUSE';
-        if (code === 413 || key === 'MediaStop') return 'STOP';
-        if (code === 412 || key === 'MediaRewind') return 'REWIND';
-        if (code === 417 || key === 'MediaFastForward') return 'FAST_FORWARD';
-        if (code === 10232) return 'PREV';
-        if (code === 10233) return 'NEXT';
+        // Standard Media Keys (W3C e.key + Samsung Tizen + Android TV)
+        if (key === 'MediaPlayPause' || code === 10252 || code === 85) return 'PLAY_PAUSE';
+        if (key === 'MediaPlay' || code === 415 || code === 126) return 'PLAY';
+        if (key === 'MediaPause' || code === 127 || (code === 19 && typeof global.tizen !== 'undefined')) return 'PAUSE';
+        if (key === 'MediaStop' || code === 413 || code === 86) return 'STOP';
+        if (key === 'MediaRewind' || code === 412 || code === 89) return 'REWIND';
+        if (key === 'MediaFastForward' || code === 417 || code === 90) return 'FAST_FORWARD';
+        if (key === 'MediaTrackPrevious' || code === 10232 || code === 88) return 'PREV';
+        if (key === 'MediaTrackNext' || code === 10233 || code === 87) return 'NEXT';
+        if (key === 'AudioVolumeMute' || code === 164) return 'MUTE';
+
+        // Android TV DPAD_UP fallback (when not Tizen)
+        if (code === 19) return 'UP';
 
         // Samsung TV Color Buttons
         if (code === 403) return 'RED';    // Aspect Ratio

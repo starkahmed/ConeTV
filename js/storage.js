@@ -107,15 +107,20 @@
         getFavorites: function () { return state.favorites.slice(); },
         recordHistory: function (item) {
             if (!item || !item.id) return;
+            var safePoster = (item.poster && item.poster.indexOf('data:') !== 0) ? item.poster : '';
             state.history = state.history.filter(function (h) { return h.id !== item.id; });
             state.history.unshift({
                 id: item.id,
+                thumbKey: item.thumbKey || item.id,
                 title: item.title,
                 url: item.url,
-                poster: item.poster || 'assets/poster_city.jpg',
+                poster: safePoster,
                 duration: item.duration || 0,
                 format: item.format || 'STREAM',
                 category: item.category || 'Stream',
+                isLocal: !!item.isLocal,
+                nativeUri: item.nativeUri || '',
+                fileName: item.fileName || '',
                 playedAt: Date.now()
             });
             if (state.history.length > 40) state.history.length = 40;

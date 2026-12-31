@@ -1,23 +1,57 @@
 /* ============================================================
-   ConeTV Player — Tizen USB & Local Filesystem Scanner
-   Automatically detects USB drives & pairs matching .srt/.vtt
+   ConeTV Player — Local Storage, USB & SAF Filesystem Layer
+   - Samsung Tizen USB scanning (preserved)
+   - Android native SAF bridge (internal storage + USB drives,
+     persisted folder URI permissions, video-only permission flow)
+   - Browser File System Access API (persisted folder handles)
+   - Standard file / folder picker fallback
+   - Deterministic file IDs (no unrelated stock posters)
    ============================================================ */
 (function (global) {
     'use strict';
 
     var VIDEO_EXTS = ['mp4', 'mkv', 'avi', 'mov', 'webm', 'wmv', 'ts', 'm2ts', 'mpg', 'mpeg', 'flv', '3gp', 'm3u8'];
     var SUB_EXTS = ['srt', 'vtt', 'ass', 'ssa', 'sub'];
+    var HANDLE_DB = 'conetv_handles_v1';
+    var HANDLE_STORE = 'folders';
 
     function getExt(name) {
-        var idx = name.lastIndexOf('.');
+        var idx = (name || '').lastIndexOf('.');
         return idx === -1 ? '' : name.slice(idx + 1).toLowerCase();
     }
 
     function getBaseName(name) {
-        var idx = name.lastIndexOf('.');
-        return idx === -1 ? name : name.slice(0, idx);
+        var idx = (name || '').lastIndexOf('.');
+        return idx === -1 ? (name || '') : name.slice(0, idx);
     }
 
+    function isVideoFile(name, mimeType) {
+        var ext = getExt(name);
+        return VIDEO_EXTS.indexOf(ext) !== -1 || (!!mimeType && mimeType.indexOf('video/') === 0);
+    }
+
+    function isSubtitleFile(name) {
+        return SUB_EXTS.indexOf(getExt(name)) !== -1;
+    }
+
+    function stableHash(str) {
+        // FNV-1a 32-bit hash (deterministic across sessions and pick orders)
+        var h = 2166136261;
+        var s = String(str || '');
+        for (var i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+        }
+        return h.toString(36);
+    }
+
+    function makeLocalId(prefix, sig) {
+        return prefix + '_' + stableHash(sig);
+    }
+
+    /* --------------------------------------------------------
+       Tizen Smart TV Filesystem (preserved)
+       -------------------------------------------------------- */
     function isTizenFS() {
         return typeof global.tizen !== 'undefined' && global.tizen.filesystem;
     }
@@ -67,12 +101,15 @@
                         if (SUB_EXTS.indexOf(ext) !== -1) {
                             subMap[getBaseName(file.name).toLowerCase()] = file.toURI();
                         } else if (VIDEO_EXTS.indexOf(ext) !== -1) {
+                            var uri = file.toURI();
+                            var stableId = makeLocalId('usb', uri + '|' + (file.fileSize || 0));
                             results.push({
-                                id: 'usb_' + btoa(unescape(encodeURIComponent(file.toURI()))).replace(/=/g, '').slice(0, 20),
+                                id: stableId,
+                                thumbKey: stableId,
                                 title: getBaseName(file.name).replace(/[._]/g, ' '),
                                 fileName: file.name,
-                                url: file.toURI(),
-                                poster: 'assets/poster_forest.jpg',
+                                url: uri,
+                                poster: '', // Populated only from real video thumbnail or consistent placeholder
                                 format: ext.toUpperCase(),
                                 category: label || 'USB Drive',
                                 sizeBytes: file.fileSize || 0,
@@ -114,31 +151,234 @@
         }
     }
 
-    function parseBrowserFiles(fileList) {
-        var files = Array.prototype.slice.call(fileList || []);
+    /* --------------------------------------------------------
+       Android Native SAF & Permission Bridge
+       -------------------------------------------------------- */
+    function hasNativeBridge() {
+        return typeof global.ConeNative !== 'undefined' && !!global.ConeNative;
+    }
+
+    function getNativePermissionStatus() {
+        if (!hasNativeBridge() || typeof global.ConeNative.getStoragePermissionStatus !== 'function') {
+            return { granted: false, permanentlyDenied: false, supported: false, usesSaf: false };
+        }
+        try {
+            return JSON.parse(global.ConeNative.getStoragePermissionStatus());
+        } catch (err) {
+            return { granted: false, permanentlyDenied: false, supported: true, usesSaf: true };
+        }
+    }
+
+    function normalizeNativeVideo(raw) {
+        var name = raw.name || 'Video';
+        var ext = getExt(name) || 'VIDEO';
+        var uri = raw.uri || '';
+        var sig = uri + '|' + name + '|' + (raw.size || 0) + '|' + (raw.lastModified || 0);
+        var id = makeLocalId('saf', sig);
+        var mediaUrl = uri
+            ? ('https://conetv.local/saf-media?uri=' + encodeURIComponent(uri))
+            : '';
+        var item = {
+            id: id,
+            thumbKey: id,
+            title: getBaseName(name).replace(/[._]/g, ' '),
+            fileName: name,
+            url: mediaUrl,
+            nativeUri: uri,
+            poster: '', // Real thumbnail fetched lazily via MediaMetadataRetriever / HTML5 metadata
+            format: ext.toUpperCase(),
+            category: raw.folderName || 'Local File',
+            sizeBytes: raw.size || 0,
+            duration: raw.duration ? Math.floor(raw.duration / 1000) : 0,
+            isLocal: true,
+            engineMode: 'stream'
+        };
+        if (raw.subtitleUri) {
+            item.subtitlePath = 'https://conetv.local/saf-media?uri=' + encodeURIComponent(raw.subtitleUri);
+            item.subtitleName = raw.subtitleName || '';
+        }
+        return item;
+    }
+
+    function parseNativePayload(jsonStr) {
+        try {
+            var data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : (jsonStr || {});
+            var videos = (data.videos || []).map(normalizeNativeVideo);
+            return {
+                videos: videos,
+                subtitleCount: data.subtitleCount || 0,
+                folder: data.folder || null,
+                canceled: !!data.canceled,
+                denied: !!data.denied,
+                permanentlyDenied: !!data.permanentlyDenied,
+                error: data.error || ''
+            };
+        } catch (err) {
+            return { videos: [], subtitleCount: 0, canceled: false, denied: false, error: 'Failed to read media list' };
+        }
+    }
+
+    function getSavedNativeFolders() {
+        if (!hasNativeBridge() || typeof global.ConeNative.getSavedFolders !== 'function') {
+            return [];
+        }
+        try {
+            var list = JSON.parse(global.ConeNative.getSavedFolders());
+            return Array.isArray(list) ? list : [];
+        } catch (err) {
+            return [];
+        }
+    }
+
+    /* --------------------------------------------------------
+       Browser File System Access API (Persistent Folder Handles)
+       -------------------------------------------------------- */
+    function canPickDirectoryHandle() {
+        return typeof global.showDirectoryPicker === 'function' && !!global.indexedDB;
+    }
+
+    function openHandleDB() {
+        return new Promise(function (resolve) {
+            if (!global.indexedDB) { resolve(null); return; }
+            try {
+                var req = global.indexedDB.open(HANDLE_DB, 1);
+                req.onupgradeneeded = function (e) {
+                    var db = e.target.result;
+                    if (!db.objectStoreNames.contains(HANDLE_STORE)) {
+                        db.createObjectStore(HANDLE_STORE, { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = function (e) { resolve(e.target.result); };
+                req.onerror = function () { resolve(null); };
+            } catch (err) {
+                resolve(null);
+            }
+        });
+    }
+
+    function saveDirectoryHandle(handle) {
+        var id = makeLocalId('dir', handle.name);
+        return openHandleDB().then(function (db) {
+            if (!db) return id;
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(HANDLE_STORE, 'readwrite');
+                    tx.objectStore(HANDLE_STORE).put({
+                        id: id,
+                        name: handle.name,
+                        handle: handle,
+                        addedAt: Date.now()
+                    });
+                    tx.oncomplete = function () { resolve(id); };
+                    tx.onerror = function () { resolve(id); };
+                } catch (err) {
+                    resolve(id);
+                }
+            });
+        });
+    }
+
+    function getSavedDirectoryHandles() {
+        return openHandleDB().then(function (db) {
+            if (!db) return [];
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(HANDLE_STORE, 'readonly');
+                    var req = tx.objectStore(HANDLE_STORE).getAll();
+                    req.onsuccess = function () { resolve(req.result || []); };
+                    req.onerror = function () { resolve([]); };
+                } catch (err) {
+                    resolve([]);
+                }
+            });
+        });
+    }
+
+    function forgetDirectoryHandle(id) {
+        return openHandleDB().then(function (db) {
+            if (!db) return;
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(HANDLE_STORE, 'readwrite');
+                    tx.objectStore(HANDLE_STORE).delete(id);
+                    tx.oncomplete = function () { resolve(); };
+                    tx.onerror = function () { resolve(); };
+                } catch (err) {
+                    resolve();
+                }
+            });
+        });
+    }
+
+    function scanDirectoryHandle(handle, maxDepth) {
+        var limit = typeof maxDepth === 'number' ? maxDepth : 3;
+        var collected = [];
+
+        function walkDir(dirHandle, relPrefix, depth) {
+            if (depth > limit) return Promise.resolve();
+            var jobs = [];
+            return (async function () {
+                for await (var entry of dirHandle.values()) {
+                    if (entry.name && entry.name.charAt(0) === '.') continue;
+                    var relPath = relPrefix ? (relPrefix + '/' + entry.name) : entry.name;
+                    if (entry.kind === 'directory') {
+                        jobs.push(walkDir(entry, relPath, depth + 1));
+                    } else if (entry.kind === 'file') {
+                        if (isVideoFile(entry.name, '') || isSubtitleFile(entry.name)) {
+                            try {
+                                var file = await entry.getFile();
+                                collected.push({ file: file, relPath: relPath, folderName: handle.name });
+                            } catch (e) { /* skip unreadable file */ }
+                        }
+                    }
+                }
+                for (var i = 0; i < jobs.length; i++) {
+                    await jobs[i];
+                }
+            })();
+        }
+
+        return walkDir(handle, handle.name || '', 0).then(function () {
+            return parseBrowserFileEntries(collected);
+        });
+    }
+
+    /* --------------------------------------------------------
+       Standard Browser File Parsing (deterministic identity!)
+       -------------------------------------------------------- */
+    function parseBrowserFileEntries(entries) {
         var videos = [];
         var subs = {};
 
-        files.forEach(function (f) {
+        entries.forEach(function (entry) {
+            var f = entry.file;
+            if (!f) return;
             var ext = getExt(f.name);
             if (SUB_EXTS.indexOf(ext) !== -1) {
                 subs[getBaseName(f.name).toLowerCase()] = f;
             }
         });
 
-        files.forEach(function (f, idx) {
+        entries.forEach(function (entry) {
+            var f = entry.file;
+            if (!f) return;
             var ext = getExt(f.name);
-            if (VIDEO_EXTS.indexOf(ext) !== -1 || (f.type && f.type.indexOf('video/') === 0)) {
+            if (isVideoFile(f.name, f.type)) {
                 var base = getBaseName(f.name);
                 var matchedSub = subs[base.toLowerCase()] || null;
+                var relPath = entry.relPath || f.webkitRelativePath || f.name;
+                // Deterministic ID independent of selection order!
+                var sig = relPath + '|' + f.size + '|' + (f.lastModified || 0);
+                var stableId = makeLocalId('local', sig);
                 videos.push({
-                    id: 'local_' + idx + '_' + f.name.replace(/\W+/g, '').slice(0, 12) + '_' + f.size,
+                    id: stableId,
+                    thumbKey: stableId,
                     title: base.replace(/[._]/g, ' '),
                     fileName: f.name,
                     url: URL.createObjectURL(f),
-                    poster: ['assets/poster_forest.jpg', 'assets/poster_city.jpg', 'assets/poster_ocean.jpg', 'assets/poster_mountains.jpg'][idx % 4],
+                    poster: '', // Real thumbnail generated lazily via ConeThumbnails
                     format: (ext || 'VIDEO').toUpperCase(),
-                    category: 'Local File',
+                    category: entry.folderName || 'Local File',
                     sizeBytes: f.size,
                     isLocal: true,
                     localFile: f,
@@ -149,6 +389,16 @@
         });
 
         return { videos: videos, subtitleCount: Object.keys(subs).length };
+    }
+
+    function parseBrowserFiles(fileList) {
+        var files = Array.prototype.slice.call(fileList || []);
+        var entries = files.map(function (f) {
+            var rel = f.webkitRelativePath || '';
+            var folderName = rel ? rel.split('/')[0] : 'Local File';
+            return { file: f, relPath: rel || f.name, folderName: folderName };
+        });
+        return parseBrowserFileEntries(entries);
     }
 
     function formatBytes(bytes) {
@@ -166,7 +416,17 @@
     global.ConeFS = {
         isTizenFS: isTizenFS,
         scanTizenStorages: scanTizenStorages,
+        hasNativeBridge: hasNativeBridge,
+        getNativePermissionStatus: getNativePermissionStatus,
+        parseNativePayload: parseNativePayload,
+        getSavedNativeFolders: getSavedNativeFolders,
+        canPickDirectoryHandle: canPickDirectoryHandle,
+        saveDirectoryHandle: saveDirectoryHandle,
+        getSavedDirectoryHandles: getSavedDirectoryHandles,
+        forgetDirectoryHandle: forgetDirectoryHandle,
+        scanDirectoryHandle: scanDirectoryHandle,
         parseBrowserFiles: parseBrowserFiles,
-        formatBytes: formatBytes
+        formatBytes: formatBytes,
+        makeLocalId: makeLocalId
     };
 })(window);

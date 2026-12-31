@@ -328,7 +328,7 @@
                 state = 'LOADING';
                 emitter.emit('buffering', true);
                 videoEl.style.display = 'block';
-                videoEl.poster = item.poster || '';
+                videoEl.poster = (item.poster && item.poster.indexOf('default_video_placeholder.svg') === -1) ? item.poster : '';
 
                 var url = item.url || '';
                 var isHls = /\.m3u8(\?|$)/i.test(url) || (item.format === 'HLS');

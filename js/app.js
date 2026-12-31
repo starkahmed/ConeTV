@@ -195,9 +195,15 @@
         sleepTimerId: null,
         lastSavedTime: 0,
         osdTimerId: null,
+        osdMouseRevealAt: 0,
         toastTimerId: null,
         appToastTimerId: null,
-        focusedEl: null
+        focusedEl: null,
+        permissionModalOpen: false,
+        permissionPendingAction: null,
+        lastPermissionAction: null,
+        savedFolders: [],
+        preModalFocusEl: null
     };
 
     /* --------------------------------------------------------
@@ -346,10 +352,12 @@
 
         var badgeClass = item.isLive ? 'badge-format badge-live' : 'badge-format';
         var subBadge = item.subtitleFile || item.subtitlePath ? '<span class="badge-format">CC</span>' : '';
+        var initialSrc = ConeThumbnails.getDisplaySrc(item);
+        var isPlaceholder = ConeThumbnails.isPlaceholder(initialSrc);
 
         btn.innerHTML =
             '<div class="card-thumb">' +
-                '<img src="' + escapeHtml(item.poster || 'assets/poster_space.jpg') + '" alt="' + escapeHtml(item.title) + '" loading="lazy">' +
+                '<img src="' + escapeHtml(initialSrc) + '" alt="' + escapeHtml(item.title) + '" class="' + (isPlaceholder ? 'thumb-placeholder' : '') + '" loading="lazy">' +
                 '<div class="card-scrim"></div>' +
                 '<div class="card-badges">' +
                     '<span class="' + badgeClass + '">' + escapeHtml(item.format || 'HD') + '</span>' +
@@ -358,7 +366,7 @@
                 '<div class="card-play-hover">' +
                     '<svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>' +
                 '</div>' +
-                (durLabel ? '<span class="card-duration">' + escapeHtml(durLabel) + '</span>' : '') +
+                (durLabel ? '<span class="card-duration">' + escapeHtml(durLabel) + '</span>' : '<span class="card-duration hidden"></span>') +
                 (pct > 2 && pct < 96 ? '<div class="card-progress-track"><div class="card-progress-fill" style="width:' + pct + '%"></div></div>' : '') +
             '</div>' +
             '<div class="card-body">' +
@@ -366,21 +374,38 @@
                 '<div class="card-meta">' + escapeHtml(item.category || 'Media') + (item.audioLabel ? ' · ' + escapeHtml(item.audioLabel) : '') + '</div>' +
             '</div>';
 
+        var imgEl = btn.querySelector('.card-thumb img');
+        var durEl = btn.querySelector('.card-duration');
+        imgEl.addEventListener('error', function () {
+            if (!ConeThumbnails.isPlaceholder(imgEl.getAttribute('src'))) {
+                imgEl.setAttribute('src', ConeThumbnails.DEFAULT_PLACEHOLDER);
+                imgEl.classList.add('thumb-placeholder');
+            }
+        });
+        ConeThumbnails.observe(imgEl, item, function (meta) {
+            if (meta && meta.duration > 0 && !item.isLive && durEl) {
+                item.duration = meta.duration;
+                durEl.textContent = formatTime(meta.duration);
+                durEl.classList.remove('hidden');
+            }
+        });
+
         btn.addEventListener('click', function () {
             openPlayer(item, queueRef);
         });
         btn.addEventListener('focus', function () {
-            if (appState.view === 'home' && item.poster) updateHero(item);
+            if (appState.view === 'home') updateHero(item);
         });
         btn.addEventListener('mouseenter', function () {
-            if (appState.view === 'home' && item.poster) updateHero(item);
+            if (appState.view === 'home') updateHero(item);
         });
         return btn;
     }
 
     function updateHero(item) {
         appState.heroItem = item;
-        el('hero-backdrop').style.backgroundImage = 'url("' + (item.poster || 'assets/poster_ocean.jpg') + '")';
+        var heroSrc = ConeThumbnails.getDisplaySrc(item);
+        el('hero-backdrop').style.backgroundImage = 'url("' + heroSrc.replace(/"/g, '\\"') + '")';
         el('hero-title').textContent = item.title;
         el('hero-meta').innerHTML =
             escapeHtml(item.format || '4K UHD') +
@@ -441,12 +466,236 @@
         ONLINE_PRESETS.forEach(function (it) { npGrid.appendChild(createMediaCard(it, ONLINE_PRESETS)); });
     }
 
+    function mergeLocalVideos(newItems) {
+        var byId = {};
+        var merged = [];
+        newItems.forEach(function (it) {
+            if (!it || !it.id || byId[it.id]) return;
+            byId[it.id] = true;
+            merged.push(it);
+        });
+        appState.localFiles.forEach(function (it) {
+            if (!it || !it.id || byId[it.id]) return;
+            byId[it.id] = true;
+            merged.push(it);
+        });
+        appState.localFiles = merged;
+    }
+
+    function renderSavedFolders() {
+        var sec = el('saved-folders-section');
+        var listEl = el('saved-folders-list');
+        if (!sec || !listEl) return;
+
+        var folders = [];
+        if (ConeFS.hasNativeBridge()) {
+            folders = ConeFS.getSavedNativeFolders().map(function (f) {
+                return { kind: 'native', id: f.uri, uri: f.uri, name: f.name || 'Saved Folder', persisted: f.persisted !== false };
+            });
+            appState.savedFolders = folders;
+            drawSavedFoldersList(sec, listEl, folders);
+        } else if (ConeFS.canPickDirectoryHandle()) {
+            ConeFS.getSavedDirectoryHandles().then(function (recs) {
+                folders = recs.map(function (r) {
+                    return { kind: 'handle', id: r.id, name: r.name || 'Saved Folder', handle: r.handle, persisted: true };
+                });
+                appState.savedFolders = folders;
+                drawSavedFoldersList(sec, listEl, folders);
+            });
+        } else {
+            appState.savedFolders = [];
+            sec.classList.add('hidden');
+            listEl.innerHTML = '';
+        }
+    }
+
+    function drawSavedFoldersList(sec, listEl, folders) {
+        listEl.innerHTML = '';
+        if (!folders || folders.length === 0) {
+            sec.classList.add('hidden');
+            return;
+        }
+        sec.classList.remove('hidden');
+        folders.forEach(function (folder) {
+            var chip = document.createElement('div');
+            chip.className = 'folder-chip';
+
+            var openBtn = document.createElement('button');
+            openBtn.className = 'folder-chip-open focusable';
+            openBtn.setAttribute('data-zone', 'main');
+            openBtn.innerHTML =
+                '<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>' +
+                '<span>' + escapeHtml(folder.name) + (folder.persisted === false ? ' (Needs Access)' : '') + '</span>';
+            openBtn.addEventListener('click', function () {
+                reopenSavedFolder(folder);
+            });
+
+            var remBtn = document.createElement('button');
+            remBtn.className = 'folder-chip-remove focusable';
+            remBtn.setAttribute('data-zone', 'main');
+            remBtn.setAttribute('aria-label', 'Remove ' + folder.name);
+            remBtn.title = 'Forget saved folder';
+            remBtn.textContent = '×';
+            remBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                forgetSavedFolder(folder);
+            });
+
+            chip.appendChild(openBtn);
+            chip.appendChild(remBtn);
+            listEl.appendChild(chip);
+        });
+    }
+
+    function reopenSavedFolder(folder) {
+        if (folder.kind === 'native' && ConeFS.hasNativeBridge()) {
+            if (!folder.persisted) {
+                showPermissionBanner(
+                    'Folder access expired',
+                    'Access to "' + folder.name + '" is no longer active. Select the folder again to restore access.',
+                    { retryAction: 'pickFolder', showSettings: false }
+                );
+                return;
+            }
+            el('fs-status').textContent = 'Opening ' + folder.name + '…';
+            try {
+                ConeNative.scanSavedFolders(folder.uri);
+            } catch (err) {
+                showAppToast('Could not open saved folder');
+            }
+        } else if (folder.kind === 'handle' && folder.handle) {
+            var handle = folder.handle;
+            var proceedScan = function () {
+                el('fs-status').textContent = 'Scanning ' + folder.name + '…';
+                ConeFS.scanDirectoryHandle(handle).then(function (parsed) {
+                    hidePermissionBanner();
+                    if (parsed.videos.length === 0) {
+                        el('fs-status').textContent = 'No supported videos in ' + folder.name;
+                        showAppToast('No supported video files in ' + folder.name);
+                        return;
+                    }
+                    mergeLocalVideos(parsed.videos);
+                    el('fs-status').textContent = 'Loaded ' + parsed.videos.length + ' video(s) from ' + folder.name +
+                        (parsed.subtitleCount ? (' · ' + parsed.subtitleCount + ' subtitle(s) paired') : '');
+                    renderFiles();
+                    showAppToast('Loaded ' + parsed.videos.length + ' video(s)');
+                }).catch(function () {
+                    showPermissionBanner(
+                        'Folder access needed',
+                        'Permission to read "' + folder.name + '" was declined or the drive was disconnected.',
+                        { retryAction: function () { reopenSavedFolder(folder); }, showSettings: false }
+                    );
+                });
+            };
+
+            if (typeof handle.queryPermission === 'function') {
+                handle.queryPermission({ mode: 'read' }).then(function (status) {
+                    if (status === 'granted') {
+                        proceedScan();
+                    } else {
+                        showPermissionRationale({
+                            title: 'Re-authorize "' + folder.name + '"',
+                            desc: 'ConeTV needs your permission again to read videos and matching subtitles inside "' + folder.name + '".',
+                            confirmLabel: 'Allow Access'
+                        }, function () {
+                            handle.requestPermission({ mode: 'read' }).then(function (res) {
+                                if (res === 'granted') proceedScan();
+                                else {
+                                    showPermissionBanner(
+                                        'Folder access denied',
+                                        'Access to "' + folder.name + '" was not granted. You can grant it again anytime.',
+                                        { retryAction: function () { reopenSavedFolder(folder); }, showSettings: false }
+                                    );
+                                }
+                            }).catch(function () {
+                                showPermissionBanner(
+                                    'Folder access denied',
+                                    'Could not restore access to "' + folder.name + '". Select the folder again to continue.',
+                                    { retryAction: 'pickFolder', showSettings: false }
+                                );
+                            });
+                        });
+                    }
+                });
+            } else {
+                proceedScan();
+            }
+        }
+    }
+
+    function forgetSavedFolder(folder) {
+        if (folder.kind === 'native' && ConeFS.hasNativeBridge() && typeof ConeNative.forgetFolder === 'function') {
+            try { ConeNative.forgetFolder(folder.uri); } catch (err) {}
+            renderSavedFolders();
+            showAppToast('Removed "' + folder.name + '"');
+        } else if (folder.kind === 'handle') {
+            ConeFS.forgetDirectoryHandle(folder.id).then(function () {
+                renderSavedFolders();
+                showAppToast('Removed "' + folder.name + '"');
+            });
+        }
+    }
+
+    function showPermissionBanner(title, desc, opts) {
+        opts = opts || {};
+        var banner = el('fs-permission-banner');
+        if (!banner) return;
+        el('fs-permission-title').textContent = title || 'Storage access needed';
+        el('fs-permission-desc').textContent = desc || 'Grant access to browse videos from internal storage or USB drives.';
+        banner.classList.remove('hidden');
+        banner.classList.toggle('denied', opts.denied !== false);
+        appState.lastPermissionAction = opts.retryAction || 'pickFiles';
+        var settingsBtn = el('btn-open-app-settings');
+        if (settingsBtn) {
+            settingsBtn.classList.toggle('hidden', !opts.showSettings);
+        }
+    }
+
+    function hidePermissionBanner() {
+        var banner = el('fs-permission-banner');
+        if (banner) banner.classList.add('hidden');
+    }
+
+    function showPermissionRationale(opts, onContinue) {
+        opts = opts || {};
+        var modal = el('permission-modal');
+        if (!modal) {
+            if (typeof onContinue === 'function') onContinue();
+            return;
+        }
+        appState.preModalFocusEl = appState.focusedEl;
+        appState.permissionModalOpen = true;
+        appState.permissionPendingAction = onContinue;
+        el('permission-modal-title').textContent = opts.title || 'Allow Local Media Access';
+        el('permission-modal-desc').textContent = opts.desc ||
+            'ConeTV needs access to the video files or folders you select so it can play local media from internal storage or USB drives, pair subtitles, and show video preview thumbnails.';
+        el('btn-perm-continue').textContent = opts.confirmLabel || 'Allow & Continue';
+        modal.classList.remove('hidden');
+        setFocus(el('btn-perm-continue'));
+    }
+
+    function hidePermissionRationale(runAction) {
+        var modal = el('permission-modal');
+        var action = appState.permissionPendingAction;
+        appState.permissionModalOpen = false;
+        appState.permissionPendingAction = null;
+        if (modal) modal.classList.add('hidden');
+        if (runAction && typeof action === 'function') {
+            action();
+        } else if (appState.preModalFocusEl) {
+            setFocus(appState.preModalFocusEl);
+        }
+        appState.preModalFocusEl = null;
+    }
+
     function renderFiles() {
+        renderSavedFolders();
         var grid = el('files-grid');
         var empty = el('files-empty');
         grid.innerHTML = '';
         if (appState.localFiles.length === 0) {
             empty.classList.remove('hidden');
+            el('files-heading').textContent = 'Detected Media';
         } else {
             empty.classList.add('hidden');
             el('files-heading').textContent = 'Detected Media (' + appState.localFiles.length + ')';
@@ -756,8 +1005,14 @@
     }
 
     function updatePlayIcon(playing) {
+        var btn = el('btn-play-pause');
         el('icon-play').classList.toggle('hidden', playing);
         el('icon-pause').classList.toggle('hidden', !playing);
+        if (btn) {
+            btn.setAttribute('data-action', playing ? 'pause' : 'play');
+            btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+            btn.setAttribute('title', playing ? 'Pause' : 'Play');
+        }
     }
 
     function updateFavButton() {
@@ -794,15 +1049,21 @@
         scheduleOsdHide();
     }
 
+    function hideOsd() {
+        if (!appState.playerOpen || appState.drawerOpen) return;
+        clearTimeout(appState.osdTimerId);
+        appState.osdVisible = false;
+        el('player-osd').classList.remove('visible');
+        el('player-overlay').classList.remove('osd-open');
+        el('player-overlay').classList.add('cursor-hidden');
+    }
+
     function scheduleOsdHide() {
         clearTimeout(appState.osdTimerId);
         if (!appState.playerOpen || appState.drawerOpen) return;
         if (!appState.activeEngine || appState.activeEngine.getState() !== 'PLAYING') return;
         appState.osdTimerId = setTimeout(function () {
-            appState.osdVisible = false;
-            el('player-osd').classList.remove('visible');
-            el('player-overlay').classList.remove('osd-open');
-            el('player-overlay').classList.add('cursor-hidden');
+            hideOsd();
         }, ConeStorage.getPrefs().osdTimeout || 4500);
     }
 
@@ -1267,8 +1528,9 @@
             el('hero-fav-label').textContent = added ? 'Saved' : 'Up Next';
             showAppToast(added ? 'Added to Up Next' : 'Removed from Up Next');
         });
+        // Hero quick open local file (goes through rationale explanation first)
         el('hero-quick-local').addEventListener('click', function () {
-            el('input-local-files').click();
+            triggerPickFiles();
         });
 
         // Home filter pills
@@ -1282,25 +1544,188 @@
             renderHome();
         });
 
-        // Files & USB
-        el('btn-scan-usb').addEventListener('click', function () {
-            el('fs-status').textContent = 'Scanning storages…';
-            ConeFS.scanTizenStorages(function (found, meta) {
-                if (meta.source === 'tizen') {
+        // Permission rationale modal buttons
+        el('btn-perm-continue').addEventListener('click', function () {
+            hidePermissionRationale(true);
+        });
+        el('btn-perm-cancel').addEventListener('click', function () {
+            hidePermissionRationale(false);
+            showPermissionBanner(
+                'Local access was not enabled',
+                'ConeTV needs your permission to browse videos from internal storage or USB drives. You can grant access anytime.',
+                { retryAction: appState.lastPermissionAction || 'pickFiles', showSettings: false }
+            );
+            el('fs-status').textContent = 'Access skipped — tap Grant Access to retry';
+        });
+        el('btn-retry-permission').addEventListener('click', function () {
+            var act = appState.lastPermissionAction || 'pickFiles';
+            if (typeof act === 'function') act();
+            else if (act === 'pickFolder') triggerPickFolder();
+            else if (act === 'scanStorage') triggerScanStorage();
+            else triggerPickFiles();
+        });
+        el('btn-open-app-settings').addEventListener('click', function () {
+            if (ConeFS.hasNativeBridge() && typeof ConeNative.openAppSettings === 'function') {
+                try { ConeNative.openAppSettings(); } catch (err) {}
+            }
+        });
+
+        function applyLoadedLocalResult(parsed, sourceLabel) {
+            if (parsed.canceled) {
+                el('fs-status').textContent = 'Selection canceled';
+                showPermissionBanner(
+                    'No files selected',
+                    'You canceled the file picker. Grant access whenever you are ready to browse local videos or USB drives.',
+                    { retryAction: appState.lastPermissionAction || 'pickFiles', showSettings: false, denied: false }
+                );
+                return;
+            }
+            if (parsed.denied) {
+                el('fs-status').textContent = 'Permission denied';
+                showPermissionBanner(
+                    'Storage permission denied',
+                    parsed.permanentlyDenied
+                        ? 'Video storage permission was permanently denied. Open App Settings to allow video access, or use Select Media Files / Open Folder with Android\'s system picker.'
+                        : 'ConeTV cannot scan internal storage without video access. Grant access again or pick specific files/folders with Android\'s system picker.',
+                    { retryAction: 'scanStorage', showSettings: !!parsed.permanentlyDenied, denied: true }
+                );
+                return;
+            }
+            if (parsed.error) {
+                el('fs-status').textContent = parsed.error;
+                showAppToast(parsed.error);
+                return;
+            }
+            hidePermissionBanner();
+            if (!parsed.videos || parsed.videos.length === 0) {
+                el('fs-status').textContent = 'No supported videos found' + (sourceLabel ? ' in ' + sourceLabel : '');
+                showAppToast('No supported video files detected');
+                renderSavedFolders();
+                return;
+            }
+            mergeLocalVideos(parsed.videos);
+            el('fs-status').textContent = 'Loaded ' + parsed.videos.length + ' video(s)' +
+                (sourceLabel ? (' from ' + sourceLabel) : '') +
+                (parsed.subtitleCount ? (' · ' + parsed.subtitleCount + ' subtitle(s) paired') : '');
+            switchView('files');
+            showAppToast('Loaded ' + parsed.videos.length + ' video(s)');
+        }
+
+        // Android native bridge callbacks
+        window.__coneOnNativeFilesResult = function (jsonStr) {
+            var parsed = ConeFS.parseNativePayload(jsonStr);
+            applyLoadedLocalResult(parsed, '');
+        };
+        window.__coneOnNativeFolderResult = function (jsonStr) {
+            var parsed = ConeFS.parseNativePayload(jsonStr);
+            applyLoadedLocalResult(parsed, parsed.folder ? parsed.folder.name : 'folder');
+            renderSavedFolders();
+        };
+        window.__coneOnNativeScanResult = function (jsonStr) {
+            var parsed = ConeFS.parseNativePayload(jsonStr);
+            applyLoadedLocalResult(parsed, parsed.folder ? parsed.folder.name : 'storage');
+            renderSavedFolders();
+        };
+        window.__coneOnNativePermissionResult = function (granted, permanentlyDenied) {
+            if (granted) {
+                hidePermissionBanner();
+                el('fs-status').textContent = 'Scanning local video storage…';
+                try { ConeNative.scanDeviceVideos(); } catch (err) {}
+            } else {
+                applyLoadedLocalResult({
+                    videos: [],
+                    denied: true,
+                    permanentlyDenied: !!permanentlyDenied
+                }, '');
+            }
+        };
+
+        function triggerPickFiles() {
+            appState.lastPermissionAction = 'pickFiles';
+            showPermissionRationale({
+                title: 'Select Local Videos',
+                desc: 'ConeTV opens Android\'s system file picker so you can choose specific videos or subtitles from internal storage or USB drives—no broad storage permission needed.',
+                confirmLabel: 'Choose Files'
+            }, function () {
+                if (ConeFS.hasNativeBridge() && typeof ConeNative.pickFiles === 'function') {
+                    try { ConeNative.pickFiles(); } catch (err) { el('input-local-files').click(); }
+                } else {
+                    el('input-local-files').click();
+                }
+            });
+        }
+
+        function triggerPickFolder() {
+            appState.lastPermissionAction = 'pickFolder';
+            showPermissionRationale({
+                title: 'Select a Video Folder',
+                desc: 'Grant access to a folder on internal storage or a USB drive so ConeTV can list its videos, pair matching .srt/.vtt subtitles, and remember that folder next time you open the app.',
+                confirmLabel: 'Choose Folder'
+            }, function () {
+                if (ConeFS.hasNativeBridge() && typeof ConeNative.pickFolder === 'function') {
+                    try { ConeNative.pickFolder(); } catch (err) { el('input-local-folder').click(); }
+                } else if (ConeFS.canPickDirectoryHandle()) {
+                    window.showDirectoryPicker({ mode: 'read' }).then(function (dirHandle) {
+                        return ConeFS.saveDirectoryHandle(dirHandle).then(function () {
+                            renderSavedFolders();
+                            el('fs-status').textContent = 'Scanning ' + dirHandle.name + '…';
+                            return ConeFS.scanDirectoryHandle(dirHandle).then(function (parsed) {
+                                applyLoadedLocalResult(parsed, dirHandle.name);
+                            });
+                        });
+                    }).catch(function (err) {
+                        if (err && err.name === 'AbortError') {
+                            applyLoadedLocalResult({ videos: [], canceled: true }, '');
+                        } else {
+                            applyLoadedLocalResult({ videos: [], denied: true }, '');
+                        }
+                    });
+                } else {
+                    el('input-local-folder').click();
+                }
+            });
+        }
+
+        function triggerScanStorage() {
+            appState.lastPermissionAction = 'scanStorage';
+            if (ConeFS.isTizenFS()) {
+                el('fs-status').textContent = 'Scanning storages…';
+                ConeFS.scanTizenStorages(function (found, meta) {
                     appState.localFiles = found;
                     el('fs-status').textContent = found.length
                         ? ('Found ' + found.length + ' videos on ' + meta.storages.join(', '))
                         : 'No mounted USB media found';
                     renderFiles();
-                } else {
-                    el('fs-status').textContent = 'Browser preview mode — opening file picker';
-                    showAppToast('Connect USB on Samsung TV, or select local files here');
-                    el('input-local-files').click();
+                });
+                return;
+            }
+            if (ConeFS.hasNativeBridge()) {
+                var status = ConeFS.getNativePermissionStatus();
+                if (status.granted) {
+                    hidePermissionBanner();
+                    el('fs-status').textContent = 'Scanning local video storage…';
+                    try { ConeNative.scanDeviceVideos(); } catch (err) {}
+                    return;
                 }
-            });
-        });
-        el('btn-pick-files').addEventListener('click', function () { el('input-local-files').click(); });
-        el('btn-pick-folder').addEventListener('click', function () { el('input-local-folder').click(); });
+                showPermissionRationale({
+                    title: 'Allow Video Storage Access',
+                    desc: 'To automatically find videos saved on this device, ConeTV needs read-only access to your video library. You can also skip this and choose individual folders via Android\'s system picker.',
+                    confirmLabel: 'Continue'
+                }, function () {
+                    try { ConeNative.requestMediaPermission(); } catch (err) {
+                        applyLoadedLocalResult({ videos: [], denied: true }, '');
+                    }
+                });
+                return;
+            }
+            // Browser preview fallback
+            triggerPickFolder();
+        }
+
+        // Files & USB buttons
+        el('btn-scan-usb').addEventListener('click', triggerScanStorage);
+        el('btn-pick-files').addEventListener('click', triggerPickFiles);
+        el('btn-pick-folder').addEventListener('click', triggerPickFolder);
 
         function handleSelectedFiles(fileList) {
             var parsed = ConeFS.parseBrowserFiles(fileList);
@@ -1308,11 +1733,7 @@
                 showAppToast('No supported video files detected');
                 return;
             }
-            appState.localFiles = parsed.videos.concat(appState.localFiles);
-            el('fs-status').textContent = 'Loaded ' + parsed.videos.length + ' video(s)' +
-                (parsed.subtitleCount ? (' · ' + parsed.subtitleCount + ' subtitle(s) paired') : '');
-            switchView('files');
-            showAppToast('Ready to play ' + parsed.videos[0].title);
+            applyLoadedLocalResult(parsed, '');
         }
 
         el('input-local-files').addEventListener('change', function (e) { handleSelectedFiles(e.target.files); e.target.value = ''; });
@@ -1343,7 +1764,7 @@
                 id: 'url_' + Math.abs(url.split('').reduce(function (a, c) { return ((a << 5) - a) + c.charCodeAt(0) | 0; }, 0)).toString(36),
                 title: title,
                 url: url,
-                poster: 'assets/poster_space.jpg',
+                poster: '',
                 format: fmt,
                 category: 'Online',
                 isLive: fmt === 'HLS',
@@ -1449,8 +1870,12 @@
             showPlayerToast(added ? 'Saved to Up Next' : 'Removed from Up Next');
         });
         el('btn-player-info').addEventListener('click', toggleInfoHud);
-        el('btn-play-pause').addEventListener('click', function () {
-            if (appState.activeEngine) appState.activeEngine.togglePlay();
+        el('btn-play-pause').addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (!appState.activeEngine) return;
+            var mode = this.getAttribute('data-action');
+            if (mode === 'pause') appState.activeEngine.pause();
+            else if (mode === 'play') appState.activeEngine.play();
         });
         el('btn-rew').addEventListener('click', function () { seekRelative(-(ConeStorage.getPrefs().seekStep || 10)); });
         el('btn-fwd').addEventListener('click', function () { seekRelative(ConeStorage.getPrefs().seekStep || 10); });
@@ -1482,6 +1907,10 @@
             }
         });
 
+        document.querySelectorAll('.osd-top, .osd-dock').forEach(function (area) {
+            area.addEventListener('click', function (e) { e.stopPropagation(); });
+        });
+
         document.querySelectorAll('.drawer-tab').forEach(function (tabBtn) {
             tabBtn.addEventListener('click', function () {
                 openDrawer(tabBtn.getAttribute('data-tab'));
@@ -1491,6 +1920,7 @@
         // Timeline click/hover scrub
         var tBar = el('timeline-bar');
         tBar.addEventListener('click', function (e) {
+            e.stopPropagation();
             if (!appState.activeEngine) return;
             var rect = tBar.getBoundingClientRect();
             var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -1513,14 +1943,31 @@
             el('timeline-tooltip').classList.add('hidden');
         });
 
-        // Clicking video canvas wakes OSD or toggles play
+        // Clicking or tapping the video screen ONLY shows/hides controls (or closes drawer);
+        // it must NEVER pause or resume playback.
         el('video-stage').addEventListener('click', function () {
             if (appState.drawerOpen) { closeDrawer(); return; }
-            if (!appState.osdVisible) showOsd();
-            else if (appState.activeEngine) appState.activeEngine.togglePlay();
+            if (appState.osdVisible) {
+                // If a mousemove right before this click just revealed the OSD, keep it visible
+                if (Date.now() - appState.osdMouseRevealAt < 400) {
+                    appState.osdMouseRevealAt = 0;
+                    return;
+                }
+                hideOsd();
+            } else {
+                showOsd();
+            }
         });
-        el('player-overlay').addEventListener('mousemove', function () {
-            if (appState.playerOpen) showOsd();
+        el('player-overlay').addEventListener('mousemove', function (e) {
+            if (!appState.playerOpen) return;
+            // Ignore synthetic mousemove generated by touch taps
+            if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
+            if (!appState.osdVisible) {
+                appState.osdMouseRevealAt = Date.now();
+                showOsd();
+            } else {
+                scheduleOsdHide();
+            }
         });
 
         // Drag & Drop anywhere on window
@@ -1555,7 +2002,20 @@
             if (action === 'INPUT_ENTER') return;
             e.preventDefault();
 
+            // Trap D-pad / OK / Back cleanly when permission rationale modal is visible
+            if (appState.permissionModalOpen) {
+                if (action === 'BACK') {
+                    hidePermissionRationale(false);
+                } else if (action === 'UP' || action === 'DOWN' || action === 'LEFT' || action === 'RIGHT') {
+                    moveSpatialFocus(action);
+                } else if (action === 'ENTER' && appState.focusedEl) {
+                    appState.focusedEl.click();
+                }
+                return;
+            }
+
             if (appState.playerOpen) {
+                var wasOsdVisible = appState.osdVisible;
                 showOsd();
                 if (action === 'BACK') {
                     if (appState.drawerOpen) closeDrawer();
@@ -1580,6 +2040,16 @@
                 if (action === 'SPEED_DOWN') { cycleSpeed(-1); return; }
                 if (action === 'MUTE') { el('btn-mute').click(); return; }
                 if (action === 'FULLSCREEN') { el('btn-fullscreen').click(); return; }
+
+                // When controls were hidden on Android TV, first DPAD/OK press reveals OSD
+                // without clicking a hidden button or interrupting playback.
+                if (!wasOsdVisible && (action === 'ENTER' || action === 'UP' || action === 'DOWN' || action === 'LEFT' || action === 'RIGHT')) {
+                    if (!appState.focusedEl || !el('player-osd').contains(appState.focusedEl)) {
+                        setFocus(el('btn-play-pause'));
+                    }
+                    return;
+                }
+
                 if (action === 'UP' || action === 'DOWN' || action === 'LEFT' || action === 'RIGHT') {
                     moveSpatialFocus(action);
                     return;
@@ -1612,8 +2082,9 @@
        -------------------------------------------------------- */
     function init() {
         var hasTizen = ConeEngine.hasTizenAVPlay();
+        var hasNative = ConeFS.hasNativeBridge();
         ConeRemote.registerTizenKeys();
-        el('env-badge').textContent = hasTizen ? 'Tizen AVPlay' : 'TV Preview';
+        el('env-badge').textContent = hasTizen ? 'Tizen AVPlay' : (hasNative ? 'Android TV' : 'TV Preview');
 
         updateClock();
         setInterval(updateClock, 15000);
@@ -1622,6 +2093,14 @@
         renderHome();
         renderFiles();
         bindUIEvents();
+
+        // Automatically restore remembered SAF folder contents on Android reopen (metadata only)
+        if (hasNative && typeof ConeNative.scanSavedFolders === 'function') {
+            var saved = ConeFS.getSavedNativeFolders();
+            if (saved.some(function (f) { return f.persisted !== false; })) {
+                try { ConeNative.scanSavedFolders(''); } catch (err) {}
+            }
+        }
 
         // Set initial visible remote focus on Play CTA for immediate 10-foot clarity
         setTimeout(function () {
