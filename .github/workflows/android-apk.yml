@@ -1,0 +1,26 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, feature/open-with-search-sort]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-35"'
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConeTV-debug-apk
+          path: android/build/ConeTV-debug.apk
+          if-no-files-found: error
