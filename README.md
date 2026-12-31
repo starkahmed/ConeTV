@@ -2,6 +2,24 @@
 
 Minimalist universal media player for Android tablets, Android TV, and Samsung Smart TV (Tizen OS).
 
+## Run locally
+
+ConeTV is a static web app; it has no npm install or build step. From the repository root, serve the files over HTTP:
+
+```bash
+python3 -m http.server 8080
+```
+
+Then open `http://127.0.0.1:8080/`. Serving over HTTP (rather than opening `index.html` as a `file://` URL) is important for browser storage, module-independent script loading, and media-folder APIs.
+
+The browser preview uses HTML5/HLS.js playback and the built-in Cinema Demo. For HLS.js, the page loads it from jsDelivr, so network access is required unless an offline copy is added and referenced by `index.html`.
+
+## Platform packaging
+
+- **Samsung Tizen:** Serve or package the repository's web files as a Tizen web app. Native AVPlay and USB storage features are available only when `webapis.avplay` and `tizen.filesystem` exist. The repository does not include a Tizen `config.xml` or packaging script.
+- **Android:** `MainActivity.java` is a WebView wrapper that serves the app from `app/src/main/assets/www` through `https://conetv.local`. The repository does not currently contain a Gradle project or those assets. Copy `index.html`, `manifest.json`, `css/`, `js/`, and `assets/` into `app/src/main/assets/www/`, then integrate `android/src/com/conetv/player/MainActivity.java` and `android/res/` into a standard Android app module.
+- **Permissions:** Android storage is scoped by the SAF picker and video-only runtime permission declared in `AndroidManifest.xml`; broad storage access is not requested.
+
 ## Structure
 
 - `index.html`, `manifest.json`, `css/styles.css` — Web player UI and 10-foot TV focus styles
