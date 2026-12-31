@@ -575,6 +575,7 @@
                         return;
                     }
                     mergeLocalVideos(parsed.videos);
+                    el('files-search').value = '';
                     el('fs-status').textContent = 'Loaded ' + parsed.videos.length + ' video(s) from ' + folder.name +
                         (parsed.subtitleCount ? (' · ' + parsed.subtitleCount + ' subtitle(s) paired') : '');
                     renderFiles();
@@ -688,21 +689,67 @@
         appState.preModalFocusEl = null;
     }
 
+    function filterAndSort(items, query, sort) {
+        var words = query.toLowerCase().split(/\s+/).filter(Boolean);
+        var out = items.filter(function (it) {
+            var hay = [it.title, it.fileName, it.category].join(' ').toLowerCase();
+            return words.every(function (w) { return hay.indexOf(w) !== -1; });
+        });
+        var byName = function (a, b) {
+            return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+        };
+        if (sort === 'name') out.sort(byName);
+        else if (sort === 'newest') out.sort(function (a, b) { return (b.lastModified || 0) - (a.lastModified || 0) || byName(a, b); });
+        else if (sort === 'largest') out.sort(function (a, b) { return (b.sizeBytes || 0) - (a.sizeBytes || 0) || byName(a, b); });
+        return out;
+    }
+
+    // Fills one searchable grid; the shown order is also the Previous/Next order.
+    function renderList(prefix, items, sort) {
+        var grid = el(prefix + '-grid');
+        var shown = filterAndSort(items, el(prefix + '-search').value, sort);
+        grid.innerHTML = '';
+        shown.forEach(function (it) { grid.appendChild(createMediaCard(it, shown)); });
+        el(prefix + '-no-match').classList.toggle('hidden', shown.length > 0 || items.length === 0);
+        el(prefix + '-sort').querySelectorAll('.pill').forEach(function (p) {
+            p.classList.toggle('active', p.getAttribute('data-sort') === sort);
+        });
+    }
+
+    function renderFilesList() {
+        renderList('files', appState.localFiles, ConeStorage.getPrefs().filesSort);
+    }
+
+    function renderPlaylistItems() {
+        var active = ConeStorage.getPlaylists().filter(function (p) { return p.id === appState.activePlaylistId; })[0];
+        renderList('iptv', active ? active.items : [], ConeStorage.getPrefs().playlistSort);
+    }
+
+    function bindListControls(prefix, prefKey, render) {
+        var timer = null;
+        el(prefix + '-search').addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(render, 150);
+        });
+        el(prefix + '-sort').addEventListener('click', function (e) {
+            var pill = e.target.closest('.pill');
+            if (!pill) return;
+            ConeStorage.updatePref(prefKey, pill.getAttribute('data-sort'));
+            render();
+        });
+    }
+
     function renderFiles() {
         renderSavedFolders();
-        var grid = el('files-grid');
         var empty = el('files-empty');
-        grid.innerHTML = '';
         if (appState.localFiles.length === 0) {
             empty.classList.remove('hidden');
             el('files-heading').textContent = 'Detected Media';
         } else {
             empty.classList.add('hidden');
             el('files-heading').textContent = 'Detected Media (' + appState.localFiles.length + ')';
-            appState.localFiles.forEach(function (it) {
-                grid.appendChild(createMediaCard(it, appState.localFiles));
-            });
         }
+        renderFilesList();
     }
 
     function renderPlaylists() {
@@ -718,9 +765,7 @@
         // Imported IPTV playlists
         var pls = ConeStorage.getPlaylists();
         var tabs = el('iptv-playlist-tabs');
-        var ig = el('iptv-grid');
         tabs.innerHTML = '';
-        ig.innerHTML = '';
 
         if (pls.length === 0) {
             el('iptv-empty').classList.remove('hidden');
@@ -736,15 +781,14 @@
                 b.textContent = pl.name + ' (' + pl.items.length + ')';
                 b.addEventListener('click', function () {
                     appState.activePlaylistId = pl.id;
+                    el('iptv-search').value = '';
                     renderPlaylists();
                 });
                 tabs.appendChild(b);
             });
-            var activePl = pls.filter(function (p) { return p.id === appState.activePlaylistId; })[0];
-            if (activePl) {
-                activePl.items.forEach(function (it) { ig.appendChild(createMediaCard(it, activePl.items)); });
-            }
         }
+
+        renderPlaylistItems();
 
         // History
         var hist = ConeStorage.getHistory();
@@ -1604,12 +1648,25 @@
                 return;
             }
             mergeLocalVideos(parsed.videos);
+            el('files-search').value = '';
             el('fs-status').textContent = 'Loaded ' + parsed.videos.length + ' video(s)' +
                 (sourceLabel ? (' from ' + sourceLabel) : '') +
                 (parsed.subtitleCount ? (' · ' + parsed.subtitleCount + ' subtitle(s) paired') : '');
             switchView('files');
             showAppToast('Loaded ' + parsed.videos.length + ' video(s)');
         }
+
+        // Video sent from another app via "Open with"
+        window.__coneOnOpenRequest = function () {
+            if (!ConeFS.hasNativeBridge() || typeof ConeNative.consumeOpenRequest !== 'function') return;
+            var json = ConeNative.consumeOpenRequest();
+            if (!json) return;
+            var item = ConeFS.parseNativePayload(json).videos[0];
+            if (!item) return;
+            if (appState.permissionModalOpen) hidePermissionRationale(false);
+            mergeLocalVideos([item]);
+            openPlayer(item, [item]);
+        };
 
         // Android native bridge callbacks
         window.__coneOnNativeFilesResult = function (jsonStr) {
@@ -1723,6 +1780,8 @@
         }
 
         // Files & USB buttons
+        bindListControls('files', 'filesSort', renderFilesList);
+        bindListControls('iptv', 'playlistSort', renderPlaylistItems);
         el('btn-scan-usb').addEventListener('click', triggerScanStorage);
         el('btn-pick-files').addEventListener('click', triggerPickFiles);
         el('btn-pick-folder').addEventListener('click', triggerPickFolder);
@@ -2002,6 +2061,9 @@
             if (action === 'INPUT_ENTER') return;
             e.preventDefault();
 
+            // A tapped text box has native focus but not remote focus yet
+            if (e.target.tagName === 'INPUT' && e.target !== appState.focusedEl) setFocus(e.target);
+
             // Trap D-pad / OK / Back cleanly when permission rationale modal is visible
             if (appState.permissionModalOpen) {
                 if (action === 'BACK') {
@@ -2102,8 +2164,12 @@
             }
         }
 
+        // App was launched by "Open with"
+        window.__coneOnOpenRequest();
+
         // Set initial visible remote focus on Play CTA for immediate 10-foot clarity
         setTimeout(function () {
+            if (appState.playerOpen) return;
             setFocus(el('hero-play-btn'));
         }, 120);
     }

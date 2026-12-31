@@ -85,6 +85,9 @@ public class MainActivity extends Activity {
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService thumbExecutor = Executors.newFixedThreadPool(2);
 
+    /** Video handed over by another app, held until the web UI asks for it. */
+    private volatile Uri pendingOpenUri;
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,7 +116,55 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new ConeWebViewClient());
         webView.setWebChromeClient(new ConeWebChromeClient());
 
+        // Skip when recreated or relaunched from Recents, so an old video does not replay.
+        if (savedInstanceState == null) {
+            captureOpenIntent(getIntent());
+        }
+
         webView.loadUrl(APP_URL);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (captureOpenIntent(intent)) {
+            // No-op if the page is still loading; it pulls the video itself on start.
+            evalJs("window.__coneOnOpenRequest && window.__coneOnOpenRequest()");
+        }
+    }
+
+    private boolean captureOpenIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        Uri uri = intent.getData();
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return false;
+        sessionGrantedUris.add(uri.toString());
+        pendingOpenUri = uri;
+        return true;
+    }
+
+    private String buildOpenRequestJson(Uri uri) {
+        String name = queryDisplayName(uri);
+        long size = 0;
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst() && !c.isNull(0)) size = c.getLong(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        try {
+            JSONObject video = new JSONObject();
+            video.put("uri", uri.toString());
+            video.put("name", name);
+            video.put("size", size);
+            video.put("folderName", "Opened File");
+            return new JSONObject().put("videos", new JSONArray().put(video)).toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     @Override
@@ -866,6 +917,14 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        /** Returns the pending "Open with" video once, or an empty string. */
+        @JavascriptInterface
+        public String consumeOpenRequest() {
+            Uri uri = pendingOpenUri;
+            pendingOpenUri = null;
+            return uri == null ? "" : buildOpenRequestJson(uri);
         }
 
         @JavascriptInterface

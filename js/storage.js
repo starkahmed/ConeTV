@@ -17,7 +17,9 @@
         subBottomOffset: 10,      // percentage
         autoResume: true,
         hwDecoder: true,          // Tizen AVPlay hardware acceleration hint
-        osdTimeout: 4500          // ms
+        osdTimeout: 4500,         // ms
+        filesSort: 'name',        // name, newest, largest
+        playlistSort: 'original'  // original, name
     };
 
     var DEFAULT_STATE = {

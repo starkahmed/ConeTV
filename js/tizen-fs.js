@@ -113,6 +113,7 @@
                                 format: ext.toUpperCase(),
                                 category: label || 'USB Drive',
                                 sizeBytes: file.fileSize || 0,
+                                lastModified: file.modified ? new Date(file.modified).getTime() : 0,
                                 isLocal: true,
                                 engineMode: 'stream'
                             });
@@ -189,6 +190,7 @@
             format: ext.toUpperCase(),
             category: raw.folderName || 'Local File',
             sizeBytes: raw.size || 0,
+            lastModified: raw.lastModified || 0,
             duration: raw.duration ? Math.floor(raw.duration / 1000) : 0,
             isLocal: true,
             engineMode: 'stream'
@@ -380,6 +382,7 @@
                     format: (ext || 'VIDEO').toUpperCase(),
                     category: entry.folderName || 'Local File',
                     sizeBytes: f.size,
+                    lastModified: f.lastModified || 0,
                     isLocal: true,
                     localFile: f,
                     subtitleFile: matchedSub,

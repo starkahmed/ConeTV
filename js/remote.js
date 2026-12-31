@@ -49,6 +49,9 @@
         if (isTyping) {
             if (code === 10009 || code === 27) return 'BACK';
             if (code === 13 && tag === 'input') return 'INPUT_ENTER';
+            // Let a TV remote move out of single-line text boxes
+            if (tag === 'input' && (key === 'ArrowUp' || code === 38 || code === 19)) return 'UP';
+            if (tag === 'input' && (key === 'ArrowDown' || code === 40 || code === 20)) return 'DOWN';
             return null;
         }
 

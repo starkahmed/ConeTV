@@ -160,7 +160,16 @@
                     <div class="shelf-header">
                         <h2 id="files-heading">Detected Media</h2>
                     </div>
+                    <div class="list-toolbar">
+                        <input id="files-search" type="search" class="tv-input list-search focusable" data-zone="main" placeholder="Search videos" aria-label="Search videos" autocomplete="off">
+                        <div id="files-sort" class="filter-pills" aria-label="Sort by">
+                            <button class="pill focusable" data-sort="name" data-zone="main">Name</button>
+                            <button class="pill focusable" data-sort="newest" data-zone="main">Newest</button>
+                            <button class="pill focusable" data-sort="largest" data-zone="main">Largest</button>
+                        </div>
+                    </div>
                     <div id="files-grid" class="media-grid"></div>
+                    <p id="files-no-match" class="status-note hidden">No videos match your search.</p>
                     <div id="files-empty" class="empty-state">
                         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
                         <p>No local videos loaded</p>
@@ -243,7 +252,15 @@
                         <h2>Imported Lists</h2>
                         <div id="iptv-playlist-tabs" class="filter-pills"></div>
                     </div>
+                    <div class="list-toolbar">
+                        <input id="iptv-search" type="search" class="tv-input list-search focusable" data-zone="main" placeholder="Search this playlist" aria-label="Search this playlist" autocomplete="off">
+                        <div id="iptv-sort" class="filter-pills" aria-label="Sort by">
+                            <button class="pill focusable" data-sort="original" data-zone="main">Playlist order</button>
+                            <button class="pill focusable" data-sort="name" data-zone="main">Name</button>
+                        </div>
+                    </div>
                     <div id="iptv-grid" class="media-grid"></div>
+                    <p id="iptv-no-match" class="status-note hidden">No channels match your search.</p>
                     <div id="iptv-empty" class="empty-state compact"><p>Import an M3U playlist from the Network tab.</p></div>
                 </div>
 

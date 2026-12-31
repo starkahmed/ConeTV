@@ -21,6 +21,11 @@ Minimalist universal media player for Android tablets, Android TV, and Samsung S
   - Secure same-origin byte-range streaming (`https://conetv.local/saf-media`)
   - Background `MediaMetadataRetriever` thumbnail extraction
 
+## Library Features
+
+- **Open with ConeTV** (Android): play a video from a file manager or another app
+- **Search and sort**: local files by name, newest or largest; playlist channels by playlist order or name
+
 ## Recent Fixes
 
 1. **Pause/Play Interaction**: Clicking or tapping the video screen only toggles playback controls (never pauses/resumes). Playback pauses/resumes only via the dedicated Pause/Play button (or hardware media keys), and the first Android TV `DPAD_CENTER` press while controls are hidden reveals controls without clicking a hidden button. Fixed the `keyCode 19` collision between Android `DPAD_UP` and Tizen `MediaPause`.

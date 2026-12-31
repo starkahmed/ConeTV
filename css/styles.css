@@ -499,6 +499,20 @@ code {
     transform: scale(1.05);
 }
 
+.list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.list-toolbar .list-search {
+    flex: 1 1 240px;
+    width: auto;
+    max-width: 420px;
+}
+
 /* Cinematic 16:9 Media Grid */
 .media-grid {
     display: grid;
