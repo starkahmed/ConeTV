@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ConeTV — Cinema Media Player for Smart TV</title>
+    <meta name="description" content="Minimalist 10-foot universal video player for Samsung Smart TV (Tizen OS) and Android TV remotes. Supports USB local files, HTTP/HLS/DASH streams, M3U playlists, SRT/VTT subtitles, multi-audio tracks, aspect ratios, and video equalizer.">
+    <meta name="theme-color" content="#090A0D">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <!-- Optional HLS.js for browser preview of .m3u8 streams (Samsung TV uses native AVPlay) -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+</head>
+<body>
+    <div id="app" class="app-shell">
+        <!-- Floating Translucent Top Navigation Bar (TV Remote Friendly) -->
+        <header id="topbar" class="topbar" aria-label="Primary Navigation">
+            <div class="brand">
+                <img src="assets/icon.jpg" alt="ConeTV icon" class="brand-icon">
+                <span class="brand-name">ConeTV</span>
+                <span class="brand-env" id="env-badge">TV Ready</span>
+            </div>
+
+            <nav class="nav-pill-bar" role="tablist">
+                <button id="nav-home" class="nav-item focusable active" data-nav="home" data-zone="nav" role="tab" aria-selected="true">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>
+                    <span>Library</span>
+                </button>
+                <button id="nav-files" class="nav-item focusable" data-nav="files" data-zone="nav" role="tab" aria-selected="false">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                    <span>Files</span>
+                </button>
+                <button id="nav-network" class="nav-item focusable" data-nav="network" data-zone="nav" role="tab" aria-selected="false">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18Z"/></svg>
+                    <span>Network</span>
+                </button>
+                <button id="nav-playlists" class="nav-item focusable" data-nav="playlists" data-zone="nav" role="tab" aria-selected="false">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h10"/><path d="m16 14 5 3-5 3v-6Z"/></svg>
+                    <span>Playlists</span>
+                </button>
+                <button id="nav-settings" class="nav-item focusable" data-nav="settings" data-zone="nav" role="tab" aria-selected="false">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+                    <span>Settings</span>
+                </button>
+            </nav>
+
+            <div class="topbar-meta">
+                <span class="clock-display" id="tv-clock">--:--</span>
+            </div>
+        </header>
+
+        <!-- Main Content Stage -->
+        <main id="main-stage" class="main-stage">
+            <!-- VIEW: Library (Home) -->
+            <section id="view-home" class="view active" aria-label="Media Library">
+                <div id="hero-banner" class="hero-banner">
+                    <div class="hero-backdrop" id="hero-backdrop"></div>
+                    <div class="hero-scrim"></div>
+                    <div class="hero-content">
+                        <div class="hero-eyebrow" id="hero-meta">4K UHD <span class="dot-sep"></span> HEVC <span class="dot-sep"></span> Dolby 5.1</div>
+                        <h1 class="hero-title" id="hero-title">Pacific Swell</h1>
+                        <p class="hero-desc" id="hero-desc">An atmospheric coastal study designed for effortless 10-foot playback with live subtitle sync, aspect modes, and precision remote control.</p>
+                        <div class="hero-actions">
+                            <button id="hero-play-btn" class="btn btn-primary focusable" data-zone="main">
+                                <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                <span id="hero-play-label">Play</span>
+                            </button>
+                            <button id="hero-fav-btn" class="btn btn-secondary focusable" data-zone="main">
+                                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                                <span id="hero-fav-label">Up Next</span>
+                            </button>
+                            <button id="hero-quick-local" class="btn btn-ghost focusable" data-zone="main">
+                                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                                <span>Open File</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Continue Watching Shelf -->
+                <div id="continue-section" class="shelf hidden">
+                    <div class="shelf-header">
+                        <h2>Continue Watching</h2>
+                    </div>
+                    <div id="continue-grid" class="media-grid"></div>
+                </div>
+
+                <!-- Library Shelf -->
+                <div class="shelf">
+                    <div class="shelf-header">
+                        <h2>Featured &amp; Library</h2>
+                        <div class="filter-pills" id="home-filters">
+                            <button class="pill focusable active" data-filter="all" data-zone="main">All</button>
+                            <button class="pill focusable" data-filter="Documentary" data-zone="main">Documentary</button>
+                            <button class="pill focusable" data-filter="Cinema" data-zone="main">Cinema</button>
+                            <button class="pill focusable" data-filter="Online" data-zone="main">Streams</button>
+                        </div>
+                    </div>
+                    <div id="library-grid" class="media-grid"></div>
+                </div>
+            </section>
+
+            <!-- VIEW: USB & Local Files -->
+            <section id="view-files" class="view" aria-label="USB and Local Files">
+                <header class="view-header">
+                    <div>
+                        <h1 class="view-title">Files &amp; Storage</h1>
+                        <p class="view-subtitle">Browse USB drives and local videos with automatic <code>.srt</code> and <code>.vtt</code> subtitle pairing.</p>
+                    </div>
+                </header>
+
+                <div class="panel action-bar-panel">
+                    <button id="btn-scan-usb" class="btn btn-primary focusable" data-zone="main">
+                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="7" width="12" height="13" rx="2"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/><path d="M12 11v5"/></svg>
+                        <span>Scan TV Storage</span>
+                    </button>
+                    <button id="btn-pick-files" class="btn btn-secondary focusable" data-zone="main">
+                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        <span>Select Media Files</span>
+                    </button>
+                    <button id="btn-pick-folder" class="btn btn-ghost focusable" data-zone="main">
+                        <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                        <span>Open Folder</span>
+                    </button>
+                    <span id="fs-status" class="status-note">Ready</span>
+                </div>
+
+                <!-- Hidden File Inputs -->
+                <input id="input-local-files" type="file" multiple accept="video/*,.mkv,.avi,.ts,.m2ts,.mov,.wmv,.flv,.srt,.vtt,.ass" hidden>
+                <input id="input-local-folder" type="file" webkitdirectory multiple hidden>
+                <input id="input-sub-file" type="file" accept=".srt,.vtt,.txt" hidden>
+                <input id="input-m3u-file" type="file" accept=".m3u,.m3u8,.txt" hidden>
+
+                <div class="shelf">
+                    <div class="shelf-header">
+                        <h2 id="files-heading">Detected Media</h2>
+                    </div>
+                    <div id="files-grid" class="media-grid"></div>
+                    <div id="files-empty" class="empty-state">
+                        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                        <p>No local videos loaded</p>
+                        <span>Connect a USB drive on Samsung Smart TV and select <strong>Scan TV Storage</strong>, or pick video files directly.</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW: Network & IPTV -->
+            <section id="view-network" class="view" aria-label="Network Streams and IPTV">
+                <header class="view-header">
+                    <div>
+                        <h1 class="view-title">Network</h1>
+                        <p class="view-subtitle">Stream HTTP/HTTPS, HLS (<code>.m3u8</code>), DASH (<code>.mpd</code>), MKV, MP4, or import M3U playlists.</p>
+                    </div>
+                </header>
+
+                <div class="two-col">
+                    <div class="panel">
+                        <h2 class="panel-title">Direct Stream</h2>
+                        <div class="form-group">
+                            <label for="stream-url-input">Media URL</label>
+                            <input id="stream-url-input" type="url" class="tv-input focusable" data-zone="main" placeholder="https://example.com/movie.m3u8">
+                        </div>
+                        <div class="form-group">
+                            <label for="stream-title-input">Title</label>
+                            <input id="stream-title-input" type="text" class="tv-input focusable" data-zone="main" placeholder="Optional display title">
+                        </div>
+                        <div class="btn-row">
+                            <button id="btn-play-url" class="btn btn-primary focusable" data-zone="main">Play Stream</button>
+                            <button id="btn-save-url" class="btn btn-secondary focusable" data-zone="main">Save to Library</button>
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <h2 class="panel-title">Import M3U Playlist</h2>
+                        <div class="form-group">
+                            <label for="m3u-name-input">Playlist Name</label>
+                            <input id="m3u-name-input" type="text" class="tv-input focusable" data-zone="main" placeholder="Living Room Channels">
+                        </div>
+                        <div class="form-group">
+                            <label for="m3u-text-input">M3U Content</label>
+                            <textarea id="m3u-text-input" rows="3" class="tv-input tv-textarea focusable" data-zone="main" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Cinema&quot;,Channel&#10;https://..."></textarea>
+                        </div>
+                        <div class="btn-row">
+                            <button id="btn-parse-m3u" class="btn btn-accent focusable" data-zone="main">Import</button>
+                            <button id="btn-load-m3u-file" class="btn btn-secondary focusable" data-zone="main">Load File</button>
+                            <button id="btn-load-sample-m3u" class="btn btn-ghost focusable" data-zone="main">Sample</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="shelf" style="margin-top: 38px;">
+                    <div class="shelf-header">
+                        <h2>Public Test Streams</h2>
+                        <span class="status-note">Online playback · CORS required in browser</span>
+                    </div>
+                    <div id="network-presets-grid" class="media-grid"></div>
+                </div>
+            </section>
+
+            <!-- VIEW: Playlists & Up Next -->
+            <section id="view-playlists" class="view" aria-label="Playlists and Favorites">
+                <header class="view-header">
+                    <div>
+                        <h1 class="view-title">Playlists</h1>
+                        <p class="view-subtitle">Saved items, imported M3U lists, and recent viewing history.</p>
+                    </div>
+                    <button id="btn-clear-history" class="btn btn-ghost focusable" data-zone="main">Clear History</button>
+                </header>
+
+                <div class="shelf">
+                    <div class="shelf-header"><h2>Up Next &amp; Saved</h2></div>
+                    <div id="favorites-grid" class="media-grid"></div>
+                    <div id="favorites-empty" class="empty-state compact"><p>No saved items yet.</p></div>
+                </div>
+
+                <div class="shelf">
+                    <div class="shelf-header">
+                        <h2>Imported Lists</h2>
+                        <div id="iptv-playlist-tabs" class="filter-pills"></div>
+                    </div>
+                    <div id="iptv-grid" class="media-grid"></div>
+                    <div id="iptv-empty" class="empty-state compact"><p>Import an M3U playlist from the Network tab.</p></div>
+                </div>
+
+                <div class="shelf">
+                    <div class="shelf-header"><h2>Recently Played</h2></div>
+                    <div id="history-grid" class="media-grid"></div>
+                    <div id="history-empty" class="empty-state compact"><p>Nothing played yet.</p></div>
+                </div>
+            </section>
+
+            <!-- VIEW: Settings -->
+            <section id="view-settings" class="view" aria-label="Player Settings">
+                <header class="view-header">
+                    <div>
+                        <h1 class="view-title">Settings</h1>
+                        <p class="view-subtitle">Tailor playback behavior, subtitle typography, and TV remote controls.</p>
+                    </div>
+                    <button id="btn-reset-settings" class="btn btn-ghost focusable" data-zone="main">Reset Defaults</button>
+                </header>
+
+                <div class="two-col">
+                    <div class="panel">
+                        <h2 class="panel-title">Playback</h2>
+
+                        <div class="setting-row">
+                            <div>
+                                <div class="setting-label">Seek Interval</div>
+                                <div class="setting-desc">Step size when scrubbing with D-pad</div>
+                            </div>
+                            <select id="pref-seek-step" class="tv-select focusable" data-zone="main">
+                                <option value="5">5 sec</option>
+                                <option value="10">10 sec</option>
+                                <option value="15">15 sec</option>
+                                <option value="30">30 sec</option>
+                                <option value="60">60 sec</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div>
+                                <div class="setting-label">Default Speed</div>
+                                <div class="setting-desc">Applied when opening new videos</div>
+                            </div>
+                            <select id="pref-speed" class="tv-select focusable" data-zone="main">
+                                <option value="0.5">0.5×</option>
+                                <option value="0.75">0.75×</option>
+                                <option value="1">1.0×</option>
+                                <option value="1.25">1.25×</option>
+                                <option value="1.5">1.5×</option>
+                                <option value="2">2.0×</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div>
+                                <div class="setting-label">Aspect Mode</div>
+                                <div class="setting-desc">Default framing on 16:9 TVs</div>
+                            </div>
+                            <select id="pref-aspect" class="tv-select focusable" data-zone="main">
+                                <option value="contain">Fit</option>
+                                <option value="cover">Fill</option>
+                                <option value="fill">Stretch</option>
+                                <option value="16:9">16:9</option>
+                                <option value="4:3">4:3</option>
+                                <option value="2.35:1">2.35:1</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div>
+                                <div class="setting-label">Resume Playback</div>
+                                <div class="setting-desc">Continue where you left off</div>
+                            </div>
+                            <button id="pref-autoresume" class="toggle-btn focusable active" data-zone="main" aria-pressed="true">ON</button>
+                        </div>
+
+                        <div class="setting-row">
+                            <div>
+                                <div class="setting-label">Hardware Decoding</div>
+                                <div class="setting-desc">Use Samsung TV AVPlay surface</div>
+                            </div>
+                            <button id="pref-hwdecoder" class="toggle-btn focusable active" data-zone="main" aria-pressed="true">ON</button>
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <h2 class="panel-title">Subtitles</h2>
+
+                        <div class="sub-preview-box">
+                            <span id="settings-sub-preview" class="sub-cue sub-size-medium sub-bg-pill">Clean, legible captions tuned for 10-foot viewing.</span>
+                        </div>
+
+                        <div class="setting-row">
+                            <div><div class="setting-label">Size</div></div>
+                            <select id="pref-sub-size" class="tv-select focusable" data-zone="main">
+                                <option value="small">Small</option>
+                                <option value="medium">Medium</option>
+                                <option value="large">Large</option>
+                                <option value="xlarge">Extra Large</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div><div class="setting-label">Color</div></div>
+                            <select id="pref-sub-color" class="tv-select focusable" data-zone="main">
+                                <option value="#FFFFFF">Pure White</option>
+                                <option value="#FFE169">Soft Yellow</option>
+                                <option value="#9AD0FF">Ice Blue</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div><div class="setting-label">Background</div></div>
+                            <select id="pref-sub-bg" class="tv-select focusable" data-zone="main">
+                                <option value="pill">Translucent</option>
+                                <option value="solid">Solid Black</option>
+                                <option value="none">Shadow Only</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel" style="margin-top: 24px;">
+                    <h2 class="panel-title">Remote &amp; Keyboard Shortcuts</h2>
+                    <div class="keymap-grid">
+                        <div class="keymap-item"><kbd>OK</kbd> / <kbd>Space</kbd><span>Play / Pause</span></div>
+                        <div class="keymap-item"><kbd>←</kbd> <kbd>→</kbd><span>Seek or Navigate</span></div>
+                        <div class="keymap-item"><kbd>Back</kbd> / <kbd>Esc</kbd><span>Close Player / Return</span></div>
+                        <div class="keymap-item"><kbd>C</kbd> / <kbd class="key-soft-blue">Green</kbd><span>Cycle Subtitles</span></div>
+                        <div class="keymap-item"><kbd>A</kbd> / <kbd class="key-soft-blue">Yellow</kbd><span>Cycle Audio Track</span></div>
+                        <div class="keymap-item"><kbd>R</kbd> / <kbd class="key-soft-blue">Red</kbd><span>Aspect Mode</span></div>
+                        <div class="keymap-item"><kbd>I</kbd> / <kbd class="key-soft-blue">Blue</kbd><span>Codec Info HUD</span></div>
+                        <div class="keymap-item"><kbd>[</kbd> <kbd>]</kbd><span>Speed Down / Up</span></div>
+                        <div class="keymap-item"><kbd>E</kbd><span>Video Equalizer</span></div>
+                        <div class="keymap-item"><kbd>M</kbd><span>Mute</span></div>
+                        <div class="keymap-item"><kbd>F</kbd><span>Fullscreen</span></div>
+                        <div class="keymap-item"><kbd>P</kbd> / <kbd>N</kbd><span>Prev / Next</span></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- =====================================================
+         FULL-SCREEN CINEMA VIDEO PLAYER
+         ===================================================== -->
+    <div id="player-overlay" class="player-overlay hidden" role="dialog" aria-modal="true" aria-label="Video Player">
+        <div id="video-stage" class="video-stage">
+            <video id="html5-video" class="media-surface" playsinline></video>
+            <canvas id="demo-canvas" class="media-surface"></canvas>
+        </div>
+
+        <div id="player-spinner" class="player-spinner hidden">
+            <div class="spinner-ring"></div>
+            <span>Loading…</span>
+        </div>
+
+        <div id="player-error" class="player-error hidden">
+            <div class="error-card">
+                <h3>Playback Unavailable</h3>
+                <p id="player-error-msg">Unable to play this stream in the current environment.</p>
+                <div class="btn-row">
+                    <button id="btn-error-preview" class="btn btn-primary focusable" data-zone="player">Open Showcase Preview</button>
+                    <button id="btn-error-back" class="btn btn-secondary focusable" data-zone="player">Back to Library</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="subtitle-layer" class="subtitle-layer">
+            <span id="subtitle-cue" class="sub-cue hidden"></span>
+        </div>
+
+        <div id="player-toast" class="player-toast hidden"></div>
+
+        <!-- Minimal Codec Info HUD -->
+        <div id="info-hud" class="info-hud hidden">
+            <div class="hud-title">Playback Info</div>
+            <div class="hud-row"><span>Engine</span><strong id="hud-engine">—</strong></div>
+            <div class="hud-row"><span>Resolution</span><strong id="hud-res">—</strong></div>
+            <div class="hud-row"><span>Video</span><strong id="hud-vcodec">—</strong></div>
+            <div class="hud-row"><span>Audio</span><strong id="hud-acodec">—</strong></div>
+            <div class="hud-row"><span>Pipeline</span><strong id="hud-decoder">—</strong></div>
+            <div class="hud-row"><span>Speed</span><strong id="hud-speed">1.0×</strong></div>
+            <div class="hud-row"><span>Aspect</span><strong id="hud-aspect">Fit</strong></div>
+            <div class="hud-row"><span>Sub Delay</span><strong id="hud-subdelay">0 ms</strong></div>
+        </div>
+
+        <!-- Auto-hiding Minimal Translucent OSD -->
+        <div id="player-osd" class="player-osd visible">
+            <div class="osd-top">
+                <button id="btn-player-back" class="osd-icon-btn focusable" data-zone="player" title="Back (Esc)">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <div class="osd-title-block">
+                    <div id="player-title" class="osd-title">Untitled</div>
+                    <div id="player-subtitle-meta" class="osd-meta">4K UHD · HEVC</div>
+                </div>
+                <div class="osd-top-actions">
+                    <span id="player-ab-badge" class="osd-badge hidden">A–B</span>
+                    <span id="player-sleep-badge" class="osd-badge hidden">SLEEP</span>
+                    <button id="btn-player-fav" class="osd-icon-btn focusable" data-zone="player" title="Save">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                    </button>
+                    <button id="btn-player-info" class="osd-icon-btn focusable" data-zone="player" title="Info (I)">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Floating Frosted Glass Transport Dock -->
+            <div class="osd-dock-wrap">
+                <div class="osd-dock">
+                    <div class="timeline-wrap">
+                        <span id="time-current" class="timecode">00:00</span>
+                        <div id="timeline-bar" class="timeline-bar focusable" data-zone="player" tabindex="0" role="slider" aria-label="Playback Timeline">
+                            <div class="timeline-track">
+                                <div id="timeline-buffered" class="timeline-buffered"></div>
+                                <div id="timeline-ab" class="timeline-ab hidden"></div>
+                                <div id="timeline-played" class="timeline-played"></div>
+                                <div id="timeline-thumb" class="timeline-thumb"></div>
+                            </div>
+                            <div id="timeline-tooltip" class="timeline-tooltip hidden">00:00</div>
+                        </div>
+                        <span id="time-duration" class="timecode">03:00</span>
+                    </div>
+
+                    <div class="transport-row">
+                        <div class="transport-left">
+                            <button id="btn-mute" class="osd-icon-btn focusable" data-zone="player" title="Mute (M)">
+                                <svg id="icon-vol" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                            </button>
+                            <input id="volume-slider" type="range" min="0" max="100" value="85" class="mini-slider focusable" data-zone="player" aria-label="Volume">
+                            <button id="btn-speed-quick" class="osd-pill-btn focusable" data-zone="player" title="Speed">1×</button>
+                        </div>
+
+                        <div class="transport-center">
+                            <button id="btn-prev" class="osd-icon-btn focusable" data-zone="player" title="Previous">
+                                <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+                            </button>
+                            <button id="btn-rew" class="osd-icon-btn seek-btn focusable" data-zone="player" title="Rewind">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+                                <span id="rew-label">10</span>
+                            </button>
+                            <button id="btn-play-pause" class="osd-play-btn focusable" data-zone="player" title="Play / Pause">
+                                <svg id="icon-play" class="icon-lg" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                <svg id="icon-pause" class="icon-lg hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>
+                            </button>
+                            <button id="btn-fwd" class="osd-icon-btn seek-btn focusable" data-zone="player" title="Forward">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
+                                <span id="fwd-label">10</span>
+                            </button>
+                            <button id="btn-next" class="osd-icon-btn focusable" data-zone="player" title="Next">
+                                <svg class="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M16 18h2V6h-2zM6 18l8.5-6L6 6z"/></svg>
+                            </button>
+                        </div>
+
+                        <div class="transport-right">
+                            <button id="btn-aspect-quick" class="osd-pill-btn focusable" data-zone="player" title="Aspect">Fit</button>
+                            <button id="btn-audio-menu" class="osd-pill-btn focusable" data-zone="player" title="Audio">Audio</button>
+                            <button id="btn-sub-menu" class="osd-pill-btn focusable" data-zone="player" title="Subtitles">CC</button>
+                            <button id="btn-tools-menu" class="osd-icon-btn focusable" data-zone="player" title="Options">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                            </button>
+                            <button id="btn-fullscreen" class="osd-icon-btn focusable" data-zone="player" title="Fullscreen">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide-Over Translucent Options Drawer -->
+        <aside id="player-drawer" class="player-drawer hidden" aria-label="Player Options">
+            <div class="drawer-header">
+                <div class="drawer-tabs">
+                    <button class="drawer-tab active focusable" data-tab="audio" data-zone="drawer">Audio</button>
+                    <button class="drawer-tab focusable" data-tab="subs" data-zone="drawer">Subs</button>
+                    <button class="drawer-tab focusable" data-tab="video" data-zone="drawer">Video</button>
+                    <button class="drawer-tab focusable" data-tab="speed" data-zone="drawer">Speed</button>
+                    <button class="drawer-tab focusable" data-tab="tools" data-zone="drawer">Tools</button>
+                </div>
+                <button id="btn-close-drawer" class="osd-icon-btn focusable" data-zone="drawer" title="Close">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div id="drawer-body" class="drawer-body"></div>
+        </aside>
+    </div>
+
+    <div id="app-toast" class="app-toast hidden"></div>
+
+    <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-box">
+            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <p>Drop video or <code>.srt</code> / <code>.vtt</code> subtitles to play</p>
+        </div>
+    </div>
+
+    <script src="js/storage.js"></script>
+    <script src="js/subtitles.js"></script>
+    <script src="js/m3u.js"></script>
+    <script src="js/tizen-fs.js"></script>
+    <script src="js/remote.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

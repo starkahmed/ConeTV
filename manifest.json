@@ -1,0 +1,18 @@
+{
+  "name": "ConeTV Player",
+  "short_name": "ConeTV",
+  "description": "Minimalist universal media player for Android tablets, Android TV, and Samsung Smart TV.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#090A0D",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
